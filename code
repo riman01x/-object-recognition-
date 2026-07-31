@@ -1,0 +1,62 @@
+import cv2
+import numpy as np
+import os
+
+# Load class labels MobileNetSSD was trained on
+CLASSES = ["background", "aeroplane", "bicycle", "bird", "boat",
+           "bottle", "bus", "car", "cat", "chair", "cow", "diningtable",
+           "dog", "horse", "motorbike", "person", "pottedplant",
+           "sheep", "sofa", "train", "tvmonitor"]
+
+# Load the pre-trained model
+net = cv2.dnn.readNetFromCaffe(
+    "/content/models/MobileNetSSD_deploy.prototxt",
+    "/content/models/MobileNetSSD_deploy.caffemodel"
+)
+
+# Path to VOC images
+voc_path = "/content/VOCdevkit/VOC2007/JPEGImages/"
+output_path = "/content/output/"
+os.makedirs(output_path, exist_ok=True)
+
+# Loop through all VOC images
+for filename in os.listdir(voc_path):
+    if not filename.lower().endswith((".jpg", ".png", ".jpeg")):
+        continue
+
+    img_path = os.path.join(voc_path, filename)
+    image = cv2.imread(img_path)
+
+    if image is None:
+        print(f"Skipping invalid image: {filename}")
+        continue
+
+    h, w = image.shape[:2]
+
+    # Prepare image for the neural network
+    blob = cv2.dnn.blobFromImage(cv2.resize(image, (300, 300)),
+                                 0.007843, (300, 300), 127.5)
+
+    net.setInput(blob)
+    detections = net.forward()
+
+    # Loop through detections
+    for i in range(detections.shape[2]):
+        confidence = detections[0, 0, i, 2]
+
+        if confidence > 0.5:
+            idx = int(detections[0, 0, i, 1])
+            label = CLASSES[idx]
+
+            box = detections[0, 0, i, 3:7] * np.array([w, h, w, h])
+            (x1, y1, x2, y2) = box.astype("int")
+
+            cv2.rectangle(image, (x1, y1), (x2, y2), (0, 255, 0), 2)
+            text = f"{label}: {confidence:.2f}"
+            cv2.putText(image, text, (x1, y1 - 10),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 0), 2)
+
+    # Save processed image
+    save_path = os.path.join(output_path, filename)
+    cv2.imwrite(save_path, image)
+    print(f"Processed: {filename}")
